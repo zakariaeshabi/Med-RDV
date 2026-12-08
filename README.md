@@ -1,366 +1,140 @@
-# Med-RDV — Gestion des rendez-vous médicaux
+![Med-RDV](docs/assets/banner.svg)
 
-## Présentation
+# Med-RDV — Rendez-vous médicaux en microservices
 
-Med-RDV est un projet d’application de gestion des rendez-vous
-médicaux pour un cabinet comprenant plusieurs praticiens.
+Backend pédagogique de gestion des patients, praticiens et rendez-vous. Le projet explore la découverte de services, la configuration centralisée, les appels synchrones, la résilience et les notifications asynchrones.
 
-Le périmètre fonctionnel prévu comprend :
-- La gestion des praticiens et de leurs créneaux disponibles.
-- La gestion des patients et de leurs dossiers médicaux de synthèse.
-- La demande, la confirmation, la réalisation et l’annulation
-  des rendez-vous.
-- La consultation des allergies du patient avant la consultation.
-- La mise à jour du dossier médical après la consultation.
+**Java 17 · Spring Boot 3.5.6 · Spring Cloud 2025.0.0 · OpenFeign · Resilience4j · Kafka · H2**
 
-L’application repose sur trois services métier indépendants :
-- `service-praticiens`
-- `service-patients`
-- `service-rendezvous`
+## Fonctionnalités et conception
 
-Un serveur Eureka et une API Gateway assurent l’enregistrement,
-la découverte des services et le routage dynamique des requêtes.
+- Gestion des patients et des praticiens par services distincts.
+- Création et suivi des rendez-vous avec validation distante du patient et du praticien.
+- Protection des appels Feign : timeouts, retry, circuit breaker et bulkhead.
+- Idempotence des demandes de rendez-vous et erreurs centralisées.
+- Publication de demandes de notification dans Kafka ; consommation et envoi SMTP vers Mailpit.
+- Configuration Spring Cloud Config et routage dynamique par Eureka/Gateway.
 
-## Technologies
+## Architecture actuelle
 
-Java 17, Spring Boot 3.5.6, Spring Cloud 2025.0.0,
-Spring Web, Spring Data JPA, H2, Eureka,
-Spring Cloud Gateway WebFlux et Maven.
-
-## Diagramme de classes
-
-Le diagramme présente le modèle métier prévu, les relations
-internes et les dépendances entre services.
-
-![Diagramme de classes](diagramme-class.png)
-
-## Architecture — Jalon 2
-
-Le projet comprend cinq applications Spring Boot :
-trois services métier, un serveur Eureka et une API Gateway.
-
-![Architecture Med-RDV](architecture-app.png)
-
-| Application | Port |
-|-------------|------|
-| `eureka-server` | 8761 |
-| `api-gateway` | 8080 |
-| `service-praticiens` | 8081 |
-| `service-patients` | 8082 |
-| `service-rendezvous` | 8083 |
-
-### Schéma d’architecture
-
-```mermaid
-flowchart TB
-    C["Client / Navigateur"] --> G["api-gateway : 8080"]
-
-    G --> P["service-praticiens : 8081"]
-    G --> PA["service-patients : 8082"]
-    G --> R["service-rendezvous : 8083"]
-
-    G -.->|"Découverte et enregistrement"| E["eureka-server : 8761"]
-    P -.->|"Enregistrement"| E
-    PA -.->|"Enregistrement"| E
-    R -.->|"Enregistrement"| E
-```
-
-Les services s’enregistrent dans Eureka.
-La Gateway découvre les instances disponibles et leur transmet
-les requêtes sans déclaration manuelle de routes.
-
-Exemple :
-`/service-patients/api/ping` est transmis au service patients
-sous la forme `/api/ping`.
-
-## Démarrage
-
-1. Ouvrir le projet dans IntelliJ IDEA.
-2. Charger les modules Maven et leurs dépendances.
-3. Démarrer le serveur Eureka.
-4. Démarrer les trois services métier.
-5. Démarrer l’API Gateway.
-6. Vérifier les applications enregistrées sur :
-   http://localhost:8761/
-
-Ne lancer qu’une instance de chaque application sur son port.
-
-## Tests du jalon 2
-
-Les tests suivants sont indiqués comme validés dans la documentation
-du jalon 2. Ils seront à relancer après les modifications du jalon 3.
-
-| Service | Accès direct | Accès via Gateway | Résultat documenté |
-|---------|--------------|-------------------|-------------------|
-| Praticiens | http://localhost:8081/api/ping | http://localhost:8080/service-praticiens/api/ping | HTTP 200 |
-| Patients | http://localhost:8082/api/ping | http://localhost:8080/service-patients/api/ping | HTTP 200 |
-| Rendez-vous | http://localhost:8083/api/ping | http://localhost:8080/service-rendezvous/api/ping | HTTP 200 |
-
-Exemple de réponse :
-
-```json
-{
-  "status": "OK",
-  "service": "service-rendezvous"
-}
-```
-
-Ces tests valident l’accès aux endpoints de test et le routage
-de la Gateway. Ils ne remplacent pas les tests des API métier.
-
-## Démonstration de découverte dynamique
-
-### Procédure
-
-1. Garder Eureka et la Gateway démarrés.
-2. Arrêter puis relancer uniquement le service rendez-vous.
-3. Attendre son enregistrement et sa découverte.
-4. Tester :
-   http://localhost:8080/service-rendezvous/api/ping
-
-### Résultat attendu
-
-L’appel retourne HTTP 200 sans modification des routes
-ni redémarrage de la Gateway.
-
-La preuve de cette manipulation reste à documenter.
-
-## État d’avancement
-
-### Réalisé selon la documentation du jalon 2
-
-- Description du projet et découpage en trois services métier.
-- Diagramme de classes et schéma d’architecture.
-- Création et démarrage des trois modules métier.
-- Mise en place du serveur Eureka.
-- Configuration de l’enregistrement des services dans Eureka.
-- Mise en place de la Gateway avec routage dynamique.
-- Validation des trois endpoints `/api/ping` en accès direct.
-- Validation des trois endpoints `/api/ping` via la Gateway.
-
-### Vérifications et preuves à compléter
-
-- Conserver une capture Eureka avec les quatre applications
-  clientes en statut `UP`.
-- Documenter la démonstration de découverte dynamique.
-- Vérifier les API métier existantes via la Gateway.
-
-### Développement métier à compléter ou à valider
-
-- Entités et repositories.
-- Couches Service et Controller métier.
-- DTO validés et gestion des erreurs.
-- Tests des fonctionnalités métier avec Postman.
-
-## Livraison — Jalon 2
-
-Le jalon 2 porte sur :
-- Un serveur Eureka opérationnel.
-- L’enregistrement et la découverte des services métier.
-- Une API Gateway avec routage dynamique.
-- Un schéma d’architecture indiquant les noms et ports.
-- Une version du projet personnel publiée sur Git avec un tag.
-
-Le tag `v2.0` est déjà publié dans le dépôt.
-Les corrections ultérieures sont conservées dans l’historique Git.
-
-Le dépôt à remettre est Med-RDV, et non le dépôt d’entraînement
-e-commerce du TP.
-## Jalon 5
-
-[Guide et architecture des notifications](docs/jalon5.md).
-
-<!-- BEGIN MEDRDV JALON5 -->
-## Version v5.0 - Notifications asynchrones
-
-### Objectif
-
-Apres la validation en base d'un rendez-vous, le service rendez-vous
-publie une demande de notification dans RabbitMQ.
-Le service notifications consomme le message et envoie une confirmation
-a l'adresse email du patient via Mailpit.
-
-Le parcours metier n'appelle pas le controleur HTTP de notifications :
-POST /notifications/email est reserve aux tests locaux.
-
-### Architecture
-
-```mermaid
+~~~mermaid
 flowchart LR
-    U[Client / Postman] --> G[Gateway : 8080]
-    G --> R[service-rendezvous : 8083]
-    R --> DB[(Base rendez-vous)]
-    R -->|OpenFeign| P[service-patients : 8082]
-    R -->|OpenFeign| PR[service-praticiens : 8081]
-    R -->|Apres commit / JSON / AMQP 5672| Q[RabbitMQ : notifications.email]
-    Q --> N[service-notifications : 8084]
-    N -->|SMTP 1025| M[Mailpit]
-    M --> W[Interface web : 8025]
-```
+  U[Client / Postman] --> G[Gateway : 8080]
+  G --> P[Praticiens : 8081]
+  G --> PA[Patients : 8082]
+  G --> R[Rendez-vous : 8083]
+  R -->|OpenFeign| P
+  R -->|OpenFeign| PA
+  R --> K[Kafka : notification.email.requested]
+  K --> N[Notifications : 8084]
+  N --> M[Mailpit SMTP : 1025]
+  C[Config Server : 8888] -.-> G
+  C -.-> R
+  E[Eureka : 8761] -.-> G
+  E -.-> R
+~~~
 
-### Technologies
+Les guides [jalon 5](docs/jalon5.md) et [jalon 6](docs/jalon6.md) documentent les étapes précédentes, dont RabbitMQ. **Le code courant du producteur et du consommateur utilise Kafka.** Les captures et schémas historiques sont conservés comme documents d'évolution.
 
-- Java 17 et Spring Boot 3.5.6.
-- Spring Cloud Config et Eureka.
-- OpenFeign pour les appels synchrones.
-- Spring AMQP et RabbitMQ pour les notifications asynchrones.
-- Jakarta Validation et JavaMailSender.
-- Mailpit pour consulter les emails de test.
+<details><summary>Modèle métier et schéma historique</summary>
 
-### Ports
+![Modèle métier](diagramme-class.png)
+![Architecture historique](architecture-app.png)
 
-| Composant | Port |
-|---|---:|
-| Gateway | 8080 |
-| Praticiens | 8081 |
-| Patients | 8082 |
-| Rendez-vous | 8083 |
-| Notifications HTTP interne | 8084 |
-| Eureka | 8761 |
-| Config Server | 8888 |
-| RabbitMQ AMQP | 5672 |
-| Administration RabbitMQ | 15672 |
-| Mailpit SMTP | 1025 |
-| Mailpit web | 8025 |
+</details>
 
-### Configuration
+## Modules et ports
 
-La configuration SMTP et RabbitMQ est centralisee dans config-repo :
+| Module | Port | Rôle |
+|---|---:|---|
+| eureka-server | 8761 | Annuaire des services |
+| config-server | 8888 | Configuration centralisée depuis config-repo |
+| api-gateway | 8080 | Point d'entrée et découverte dynamique |
+| service-praticiens | 8081 | Praticiens |
+| service-patients | 8082 | Patients |
+| service-rendezvous | 8083 | Rendez-vous et publication Kafka |
+| service-notifications | 8084 | Consommation et envoi d'email |
+| Kafka / Kafka UI | 9092 / 8090 | Bus et observation locale |
 
-- service-notifications.properties
-- service-rendezvous.properties
+## Démarrage local
 
-Les applications Java sont lancees sur Windows.
-Les adresses 127.0.0.1 correspondent a cet environnement local.
+Prérequis : JDK 17, Maven 3.9 ou le wrapper d'un module, Docker Desktop. La composition Docker fournit **Kafka et Kafka UI**, pas les applications Java ni Mailpit.
 
-Pour lire la configuration du tag v5.0, ajouter au lancement :
+~~~bash
+git clone https://github.com/zakariaeshabi/Med-RDV.git
+cd Med-RDV
+docker compose up -d
+mvn install -DskipTests
+~~~
 
-```text
---spring.cloud.config.label=v5.0
-```
+Préparer aussi un SMTP de test Mailpit sur **1025**, avec son interface web habituellement sur **8025**. Utiliser une instance existante ou une instance isolée ; aucune boîte réelle n'est nécessaire pour la démonstration.
 
-Utiliser uniquement des identifiants de demonstration dans le depot.
-Ne jamais versionner de secrets de production.
+Lancer chaque application Spring Boot dans un terminal ou une configuration IntelliJ :
 
-### Demarrage
+1. **eureka-server**, puis **config-server**.
+2. **service-patients** et **service-praticiens**.
+3. **service-rendezvous** et **service-notifications**.
+4. **api-gateway**.
 
-Pour les conteneurs deja crees :
+Exemple pour un module :
 
-```powershell
-docker start rabbitmq
-docker start mailpit
-```
+~~~bash
+mvn -pl eureka-server spring-boot:run
+~~~
 
-Ordre de lancement des applications :
+Les autres modules se lancent avec la même commande en remplaçant le nom. Vérifier les inscriptions sur **http://localhost:8761** et les topics sur **http://localhost:8090**. L'auto-création des topics est désactivée dans Kafka ; préparer le topic configuré avant d'envoyer un rendez-vous :
 
-1. Eureka et Config Server.
-2. Services patients et praticiens.
-3. Service rendez-vous.
-4. Service notifications.
-5. Gateway.
+~~~bash
+docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --create --if-not-exists --topic notification.email.requested --partitions 1 --replication-factor 1
+~~~
 
-Laisser les terminaux ouverts et verifier les services metier dans Eureka.
+Le Config Server lit ce dépôt et le dossier config-repo. Les modifications de configuration doivent être accessibles à son backend Git pour être prises en compte.
 
-### Creation d'un rendez-vous
+## API et vérification
 
-Endpoint direct :
+Les contrôleurs exposent les ressources sous **/api**. Le routage de découverte permet notamment **/service-patients/api/ping** via la Gateway. Les collections existantes sont dans [postman/](postman/).
 
-```http
+~~~http
 POST http://localhost:8083/api/rendezvous
 Content-Type: application/json
-idempotencyKey: une-nouvelle-valeur-UUID
-```
+idempotencyKey: une-valeur-unique-par-demande
+~~~
 
-Corps :
-
-```json
+~~~json
 {
   "patientId": 1,
   "praticienId": 1,
-  "dateHeure": "2026-12-15T14:30:00"
+  "dateHeure": "2027-01-15T14:30:00"
 }
-```
+~~~
 
-Adapter les identifiants a des personnes actives existantes et choisir
-un creneau futur libre commencant a :00 ou :30.
-Pour le parcours via Gateway, utiliser la route configuree dans le projet.
+Adapter les identifiants à des données fictives existantes et choisir un créneau futur valide.
 
-Resultat attendu : 201 Created, rendez-vous enregistre et email correspondant.
+~~~bash
+mvn verify
+~~~
 
-### Verification des notifications
+Les tests de contexte et les collections ne remplacent pas une validation complète des pannes distribuées. Les données H2 en mémoire disparaissent au redémarrage ; le volume Kafka conserve les messages selon la rétention configurée. Le producteur journalise les échecs de publication et ne fournit pas d'outbox transactionnelle. Les données médicales utilisées pour les exemples doivent rester entièrement fictives.
 
-- Envoi HTTP direct valide : 204 et email dans Mailpit.
-- Adresse email invalide : 400.
-- Mailpit arrete pendant un envoi HTTP direct : 503.
-- Creation d'un rendez-vous : notification automatique par RabbitMQ.
-- Notifications arrete : les demandes restent en attente.
-- Redemarrage de notifications : traitement des messages et reception des emails.
+## Structure
 
-Pour le test de traitement differe, creer deux rendez-vous pendant
-l'arret de notifications, verifier une augmentation de Ready de deux,
-puis redemarrer le consommateur et verifier les deux emails.
-Ready et Unacked doivent revenir a zero apres traitement.
+~~~text
+api-gateway/              Routage
+eureka-server/            Découverte
+config-server/            Serveur de configuration
+config-repo/              Propriétés partagées et par service
+service-patients/         Domaine patients
+service-praticiens/       Domaine praticiens
+service-rendezvous/       Domaine rendez-vous et producteur Kafka
+service-notifications/    Consommateur Kafka et SMTP
+docs/ postman/            Guides historiques et collections
+docker-compose.yml       Infrastructure Kafka locale
+~~~
 
-Commande de controle :
+## Sécurité et contribution
 
-```powershell
-docker exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
-```
+Consulter [SECURITY.md](SECURITY.md) pour la configuration locale et les signalements. Pour proposer une modification, ouvrir une branche avec une description du problème, les changements et les vérifications effectuées. Utiliser uniquement des données fictives dans les exemples et captures.
 
-Les tests ont ete declares reussis pendant la verification locale.
-Conserver les reponses Postman et captures correspondantes pour le rendu.
+## Autres projets
 
-### Collection Postman
-
-Importer le fichier :
-
-```text
-postman/jalon5.postman_collection.json
-```
-
-Renseigner les variables de collection avant execution :
-patientId, praticienId, dateHeure et gatewayRdvUrl.
-
-Le test 503 necessite l'arret manuel de Mailpit, puis son redemarrage.
-Ne pas executer toute la collection sans respecter ces preconditions.
-
-### Limites
-
-- Publication uniquement apres commit de la transaction.
-- Un echec de publication est journalise sans annuler le rendez-vous.
-- Pas d'outbox ni de confirmations de publication dans cette version.
-- Trois tentatives de traitement configurees.
-- Pas de DLQ : un echec definitif peut supprimer le message.
-- Les donnees H2 en memoire peuvent disparaitre au redemarrage.
-
-### Livrables
-
-- Code du producteur et du consommateur.
-- Configuration centralisee.
-- Schema d'architecture.
-- Collection Postman et preuves des tests.
-- Guide complementaire : [docs/jalon5.md](docs/jalon5.md).
-<!-- END MEDRDV JALON5 -->
-
-<!-- BEGIN MEDRDV JALON6 -->
-## Jalon 6 - Resilience, erreurs et idempotence
-
-- Deux clients Feign proteges : patients et praticiens.
-- Timeouts, Retry, Circuit Breaker et Bulkhead.
-- Creation stricte : HTTP 503 si verification distante indisponible.
-- Consultation degradee sans cache.
-- RateLimiter dans le service rendez-vous : donnees locales seules
-  quand le quota d'enrichissement est epuise.
-- Gestion centralisee des erreurs et refus des cles deja utilisees.
-
-Le RateLimiter n'est pas place sur la Gateway.
-
-Guide, resultats et limites :
-[docs/jalon6.md](docs/jalon6.md).
-
-Collection :
-[postman/jalon6.postman_collection.json](postman/jalon6.postman_collection.json).
-
-Les preuves Retry/Circuit Breaker, le test de saturation Bulkhead
-et le chargement final depuis Git sont a documenter selon le guide.
-<!-- END MEDRDV JALON6 -->
+[SmartRecruit IA](https://github.com/zakariaeshabi/SmartRecruitIA) · [SmartParking Android](https://github.com/zakariaeshabi/SmartParking-project) · [API SmartParking](https://github.com/zakariaeshabi/smartparking-backend) · [Med-RDV](https://github.com/zakariaeshabi/Med-RDV) · [EMSI Connect](https://github.com/zakariaeshabi/EMSI_Connect_Supabase) · [Prototype Flutter](https://github.com/zakariaeshabi/Trying_flutter)
