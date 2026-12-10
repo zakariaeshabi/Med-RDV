@@ -19,3 +19,10 @@ target/
 # Fichiers du systeme
 .DS_Store
 Thumbs.db
+# Bases H2 persistantes du jalon 8
+**/data/
+*.mv.db
+*.trace.db
+
+__pycache__/
+*.pyc
