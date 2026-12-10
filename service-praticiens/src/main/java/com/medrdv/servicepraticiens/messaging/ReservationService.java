@@ -1,0 +1,47 @@
+package com.medrdv.servicepraticiens.messaging;
+
+
+import com.medrdv.contratevent.commun.*;
+import com.medrdv.contratevent.patient.PatientValideEvent;
+import com.medrdv.contratevent.praticien.*;
+import com.medrdv.contratevent.rendezvous.RendezvousAnnuleEvent;
+import com.medrdv.servicepraticiens.repository.*;
+import com.medrdv.servicepraticiens.entity.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ReservationService {
+    private final PraticienRepository praticiens;
+    private final ReservationRepository reservations;
+    private final AnnulationRepository annulations;
+    private final SagaPublisher publisher;
+    public ReservationService(PraticienRepository praticiens,ReservationRepository reservations,
+                              AnnulationRepository annulations,SagaPublisher publisher) {
+        this.praticiens=praticiens;this.reservations=reservations;this.annulations=annulations;this.publisher=publisher;
+    }
+    @Transactional
+    public void reserver(PatientValideEvent e) {
+        e.verifier();
+        var r=e.rendezvous();
+        // Un seul verrou de praticien serialise acquisition et compensation du creneau.
+        var praticien=praticiens.verrouiller(r.praticienId());
+        if (annulations.existsById(r.id())) { return; }
+        var existante=reservations.findByRendezvousId(r.id());
+        if (existante.isPresent()) { return; } // unicite persistante, meme apres redemarrage
+        String motif=null;
+        if (praticien.isEmpty()) { motif="Praticien introuvable"; }
+        else if (!praticien.get().isActif()) { motif="Praticien inactif"; }
+        else if (reservations.existsByPraticienActifIdAndDateHeure(r.praticienId(),r.dateHeure())) { motif="Creneau indisponible"; }
+        else if (reservations.existsByPatientActifIdAndDateHeure(r.patientId(),r.dateHeure())) { motif="Patient deja reserve sur ce creneau"; }
+        if (motif!=null) {
+            publisher.apresCommit(Topics.CRENEAU_REFUSE,CreneauRefuseEvent.depuis(e,r,motif));
+            return;
+        }
+        var p=praticien.orElseThrow();
+        var reservation=reservations.saveAndFlush(new Reservation(r.id(),r.praticienId(),r.patientId(),r.dateHeure(),
+                p.getPrenom()+" "+p.getNom(),e.correlationId()));
+        var snapshot=r.avecReservation(reservation.getId(),reservation.getNomPraticien());
+        publisher.apresCommit(Topics.CRENEAU_RESERVE,CreneauReserveEvent.depuis(e,snapshot));
+    }
+}

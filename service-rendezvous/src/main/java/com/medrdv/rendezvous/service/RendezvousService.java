@@ -7,7 +7,10 @@ import com.medrdv.rendezvous.entity.Rendezvous;
 import com.medrdv.rendezvous.feign.PatientDto;
 import com.medrdv.rendezvous.feign.PraticienDto;
 import com.medrdv.rendezvous.feign.ResilientRequests;
-import com.medrdv.rendezvous.messaging.NotificationPublisher;
+import com.medrdv.rendezvous.messaging.SagaPublisher;
+import com.medrdv.rendezvous.messaging.RendezvousMapper;
+import com.medrdv.contratevent.commun.Topics;
+import com.medrdv.contratevent.rendezvous.RendezvousCreeEvent;
 import com.medrdv.rendezvous.repository.RendezvousRepository;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
@@ -16,8 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -30,116 +31,44 @@ public class RendezvousService {
 
     private final RendezvousRepository repository;
     private final ResilientRequests resilientRequests;
-    private final NotificationPublisher notificationPublisher;
+    private final SagaPublisher publisher;
+    private final RendezvousMapper mapper;
 
     public RendezvousService(
             RendezvousRepository repository,
             ResilientRequests resilientRequests,
-            NotificationPublisher notificationPublisher) {
+            SagaPublisher publisher, RendezvousMapper mapper) {
 
         this.repository = repository;
         this.resilientRequests = resilientRequests;
-        this.notificationPublisher = notificationPublisher;
+        this.publisher = publisher;
+        this.mapper = mapper;
     }
 
     @Transactional
-    public RendezvousDto creer(
-            CreateRendezvousRequest request,
-            String idempotencyKey) {
-
-        if (idempotencyKey == null
-                || idempotencyKey.isBlank()
-                || idempotencyKey.length() > 255) {
-            throw new IllegalArgumentException(
-                    "Cle d'idempotence invalide"
-            );
+    public RendezvousDto creer(CreateRendezvousRequest request, String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 255) {
+            throw new IllegalArgumentException("Cle d'idempotence invalide");
         }
-
-        if (repository.existsByIdempotencyKey(idempotencyKey)) {
-            throw new IllegalArgumentException(
-                    "Operation deja traitee"
-            );
+        var precedent = repository.findByIdempotencyKey(idempotencyKey);
+        if (precedent.isPresent()) {
+            Rendezvous r = precedent.get();
+            if (!r.getPatientId().equals(request.patientId()) || !r.getPraticienId().equals(request.praticienId())
+                    || !r.getDateHeure().equals(request.dateHeure())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cle deja utilisee pour une autre demande");
+            }
+            return toDto(r);
         }
-
         LocalDateTime date = request.dateHeure();
-
         if (!date.isAfter(LocalDateTime.now())) {
-            throw new IllegalArgumentException(
-                    "La date du rendez-vous doit etre future"
-            );
+            throw new IllegalArgumentException("La date du rendez-vous doit etre future");
         }
-
-        if (date.getMinute() % 30 != 0
-                || date.getSecond() != 0
-                || date.getNano() != 0) {
-            throw new IllegalArgumentException(
-                    "Le creneau doit commencer a :00 ou :30"
-            );
+        if (date.getMinute() % 30 != 0 || date.getSecond() != 0 || date.getNano() != 0) {
+            throw new IllegalArgumentException("Le creneau doit commencer a :00 ou :30");
         }
-
-        PatientDto patient =
-                resilientRequests.patientStrict(request.patientId());
-
-        if (!patient.actif()) {
-            throw new IllegalArgumentException("Patient inactif");
-        }
-
-        PraticienDto praticien =
-                resilientRequests.praticienStrict(request.praticienId());
-
-        if (!praticien.actif()) {
-            throw new IllegalArgumentException("Praticien inactif");
-        }
-
-        if (repository.existsByPraticienIdAndDateHeure(
-                request.praticienId(), date)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Ce praticien a deja un rendez-vous sur ce creneau"
-            );
-        }
-
-        if (repository.existsByPatientIdAndDateHeure(
-                request.patientId(), date)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Ce patient a deja un rendez-vous sur ce creneau"
-            );
-        }
-
-        Rendezvous rendezvous = new Rendezvous(
-                request.patientId(),
-                request.praticienId(),
-                date,
-                idempotencyKey
-        );
-
-        Rendezvous saved = repository.saveAndFlush(rendezvous);
-
-        final Long rendezvousId = saved.getId();
-        final String email = patient.email();
-
-        final String sujet =
-                "Med-RDV - Rendez-vous n° "
-                        + rendezvousId
-                        + " confirme";
-
-        final String contenu =
-                "Bonjour " + patient.prenom() + " " + patient.nom()
-                        + ", votre rendez-vous n° " + rendezvousId
-                        + " avec " + praticien.prenom() + " "
-                        + praticien.nom()
-                        + " est confirme pour le "
-                        + saved.getDateHeure() + ".";
-
-        publierApresCommit(
-                rendezvousId,
-                idempotencyKey,
-                email,
-                sujet,
-                contenu
-        );
-
+        Rendezvous saved = repository.saveAndFlush(new Rendezvous(
+                request.patientId(), request.praticienId(), date, idempotencyKey));
+        publisher.apresCommit(Topics.CREE, RendezvousCreeEvent.creer(idempotencyKey, mapper.toPayload(saved)));
         return toDto(saved);
     }
 
@@ -173,29 +102,6 @@ public class RendezvousService {
         );
     }
 
-    private void publierApresCommit(
-            Long rendezvousId,
-            String correlationId,
-            String email,
-            String sujet,
-            String contenu) {
-
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        notificationPublisher.envoyer(
-                                rendezvousId,
-                                correlationId,
-                                email,
-                                sujet,
-                                contenu
-                        );
-                    }
-                }
-        );
-    }
-
     private Rendezvous charger(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -210,7 +116,7 @@ public class RendezvousService {
                 rendezvous.getPatientId(),
                 rendezvous.getPraticienId(),
                 rendezvous.getDateHeure(),
-                rendezvous.getStatut()
+                rendezvous.getStatut().name()
         );
     }
 
