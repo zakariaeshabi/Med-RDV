@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="V8 - api-gateway" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.medrdv.gateway.ApiGatewayApplication" />
+    <module name="api-gateway" />
+    <option name="ALTERNATIVE_JRE_PATH" value="C:/Users/zakar/.jdks/ms-17.0.21.1" />
+    <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
+    <option name="VM_PARAMETERS" value="-Xms64m -Xmx256m" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <method v="2"><option name="Make" enabled="true" /></method>
+  </configuration>
+</component>

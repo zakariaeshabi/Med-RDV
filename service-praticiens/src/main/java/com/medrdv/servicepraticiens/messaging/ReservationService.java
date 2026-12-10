@@ -44,4 +44,19 @@ public class ReservationService {
         var snapshot=r.avecReservation(reservation.getId(),reservation.getNomPraticien());
         publisher.apresCommit(Topics.CRENEAU_RESERVE,CreneauReserveEvent.depuis(e,snapshot));
     }
+    @Transactional
+    public void liberer(RendezvousAnnuleEvent e) {
+        e.verifier();
+        var r=e.rendezvous();
+        praticiens.verrouiller(r.praticienId());
+        var reservation=reservations.findByRendezvousId(r.id());
+        if (reservation.isPresent()) {
+            var actuelle=reservation.get();
+            if (!actuelle.getCorrelationId().equals(e.correlationId())) {
+                throw new IllegalArgumentException("Correlation differente pour cette reservation");
+            }
+            if ("ACQUISE".equals(actuelle.getStatut())) { actuelle.liberer(); }
+        }
+        if (!annulations.existsById(r.id())) { annulations.save(new AnnulationRendezvous(r.id())); }
+    }
 }

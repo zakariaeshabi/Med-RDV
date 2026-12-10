@@ -364,3 +364,22 @@ Collection :
 Les preuves Retry/Circuit Breaker, le test de saturation Bulkhead
 et le chargement final depuis Git sont a documenter selon le guide.
 <!-- END MEDRDV JALON6 -->
+
+## Jalon 8 - EDA et saga choregraphiee
+
+La creation d'un rendez-vous repond maintenant **202 Accepted**. La validation
+du patient, la reservation du creneau et la confirmation passent par Kafka.
+Seul le fait terminal confirme declenche l'e-mail. Une annulation libere la
+reservation de facon idempotente. Le GET enrichi conserve Feign et sa resilience.
+
+Consulter [le guide du jalon 8](docs/jalon8.md) pour l'adaptation medicale du TP,
+les sept topics, les transactions, les tests et les limites du parcours.
+
+- Compiler depuis la racine : `mvn clean verify` ou Lifecycle / verify dans IntelliJ.
+- Lancer la pile : `./scripts/start-v8.ps1` (PowerShell, JDK 17, Docker Desktop).
+- Verifier le parcours : `py ./scripts/validate-v8.py --faults`.
+- Importer [la collection Postman V8](postman/jalon8.postman_collection.json).
+- Utiliser les configurations IntelliJ partagees `V8 - ...` pour lancer depuis l'IDE.
+
+Les anciennes sections de tests des jalons 2 a 6 documentent leurs comportements
+a ces etapes. Pour la creation asynchrone et les statuts actuels, le guide V8 fait foi.

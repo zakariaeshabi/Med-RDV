@@ -13,4 +13,6 @@ public class PraticienSagaConsumer {
     public PraticienSagaConsumer(ReservationService service) { this.service=service; }
     @KafkaListener(topics=Topics.PATIENT_VALIDE)
     public void patientValide(PatientValideEvent e) { service.reserver(e); }
+    @KafkaListener(topics=Topics.ANNULE)
+    public void annule(RendezvousAnnuleEvent e) { service.liberer(e); }
 }
