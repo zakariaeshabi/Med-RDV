@@ -63,3 +63,10 @@ Thumbs.db
 # Keep credential-free templates available at every depth
 !.env.example
 !**/.env.example
+
+# Bases H2 persistantes et fichiers generes du jalon 8
+**/data/
+*.mv.db
+*.trace.db
+__pycache__/
+*.pyc

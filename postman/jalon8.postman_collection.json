@@ -1,0 +1,161 @@
+{
+  "info": {
+    "name": "Med-RDV - Jalon 8 EDA et Saga",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "patientId",
+      "value": "1"
+    },
+    {
+      "key": "praticienId",
+      "value": "1"
+    },
+    {
+      "key": "dateHeure",
+      "value": "2099-01-10T10:00:00"
+    },
+    {
+      "key": "rendezvousId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 - Creer un patient actif",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/service-patients/api/patients",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Patient\",\n  \"email\": \"patient@example.test\",\n  \"actif\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Patient cree\",()=>pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"patientId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Creer un praticien actif",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/service-praticiens/api/praticiens",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Docteur\",\n  \"specialite\": \"Generaliste\",\n  \"actif\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Praticien cree\",()=>pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"praticienId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Demander un rendez-vous (202)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "idempotencyKey",
+            "value": "rdv-v8-{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/service-rendezvous/api/rendezvous",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientId\": {{patientId}},\n  \"praticienId\": {{praticienId}},\n  \"dateHeure\": \"{{dateHeure}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Accepte\",()=>pm.response.to.have.status(202));",
+              "pm.test(\"Location present\",()=>pm.expect(pm.response.headers.get(\"Location\")).to.exist);",
+              "pm.collectionVariables.set(\"rendezvousId\",pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Lire le statut (relancer jusqu a CONFIRMEE)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/service-rendezvous/api/rendezvous/{{rendezvousId}}"
+      }
+    },
+    {
+      "name": "5 - Lire la reservation",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/service-praticiens/api/reservations/rendezvous/{{rendezvousId}}"
+      }
+    },
+    {
+      "name": "6 - Lecture enrichie Feign",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/service-rendezvous/api/rendezvous/{{rendezvousId}}/detail"
+      }
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "execution": "v8-5371d5eec8",
+  "tests": [
+    {
+      "test": "1 nominal",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 5,
+        "http": 202,
+        "statut": "CONFIRMEE",
+        "reservation": 33,
+        "email": 1,
+        "location": "http://localhost:8080/service-rendezvous/api/rendezvous/5"
+      }
+    },
+    {
+      "test": "2 creneau refuse",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 6,
+        "reservation": 0,
+        "email": 0
+      }
+    },
+    {
+      "test": "3 patient refuse",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 7,
+        "reservation": 0,
+        "email": 0
+      }
+    },
+    {
+      "test": "conflit de creneau",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 8,
+        "statut": "ANNULEE"
+      }
+    },
+    {
+      "test": "T1 rejeu client valide apres redemarrage",
+      "resultat": "OK",
+      "details": {
+        "reservation": 33,
+        "email": 1
+      }
+    },
+    {
+      "test": "4 compensation et double rejeu",
+      "resultat": "OK",
+      "details": {
+        "ancien": 5,
+        "reservation": "LIBEREE",
+        "nouveauSurLeMemeCreneau": 9
+      }
+    },
+    {
+      "test": "absence de fait produit pour patient refuse",
+      "resultat": "OK",
+      "details": {
+        "correlationId": "v8-5371d5eec8-patient-inactif"
+      }
+    },
+    {
+      "test": "T3 reprise notification",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 11,
+        "emailApresReprise": 1
+      }
+    },
+    {
+      "test": "T4 perte commit/envoi",
+      "resultat": "OK",
+      "details": {
+        "rendezvousId": 12,
+        "http": 202,
+        "secondes": 0.05,
+        "statutApresRetourKafka": "EN_ATTENTE_CLIENT",
+        "logERROR": true
+      }
+    }
+  ]
+}

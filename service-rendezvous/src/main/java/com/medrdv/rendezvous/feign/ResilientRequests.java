@@ -1,6 +1,5 @@
 package com.medrdv.rendezvous.feign;
 
-import com.medrdv.rendezvous.exception.ServiceExterneIndisponibleException;
 import feign.FeignException;
 import io.github.resilience4j.bulkhead.annotation.Bulkhead;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -26,23 +25,6 @@ public class ResilientRequests {
         this.praticiensClient = praticiensClient;
     }
 
-    @Retry(name = "service-patients", fallbackMethod = "patientIndisponible")
-    @CircuitBreaker(name = "service-patients")
-    @Bulkhead(name = "service-patients")
-    public PatientDto patientStrict(Long id) {
-        log.info("Tentative Feign patientStrict : patient {}", id);
-        return patientsClient.obtenir(id);
-    }
-
-    @Retry(name = "service-praticiens",
-            fallbackMethod = "praticienIndisponible")
-    @CircuitBreaker(name = "service-praticiens")
-    @Bulkhead(name = "service-praticiens")
-    public PraticienDto praticienStrict(Long id) {
-        log.info("Tentative Feign praticienStrict : praticien {}", id);
-        return praticiensClient.obtenir(id);
-    }
-
     @Retry(name = "service-patients", fallbackMethod = "patientDeRepli")
     @CircuitBreaker(name = "service-patients")
     @Bulkhead(name = "service-patients")
@@ -58,27 +40,6 @@ public class ResilientRequests {
     public PraticienDto praticienLecture(Long id) {
         log.info("Tentative Feign praticienLecture : praticien {}", id);
         return praticiensClient.obtenir(id);
-    }
-
-    private PatientDto patientIndisponible(Long id, RuntimeException ex) {
-        if (!estIndisponible(ex)) {
-            throw ex;
-        }
-        log.warn("Creation interrompue : patients indisponible ({})",
-                ex.getClass().getSimpleName());
-        throw new ServiceExterneIndisponibleException(
-                "Service patients indisponible : creation impossible", ex);
-    }
-
-    private PraticienDto praticienIndisponible(
-            Long id, RuntimeException ex) {
-        if (!estIndisponible(ex)) {
-            throw ex;
-        }
-        log.warn("Creation interrompue : praticiens indisponible ({})",
-                ex.getClass().getSimpleName());
-        throw new ServiceExterneIndisponibleException(
-                "Service praticiens indisponible : creation impossible", ex);
     }
 
     private PatientDto patientDeRepli(Long id, RuntimeException ex) {

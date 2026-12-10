@@ -8,7 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.net.URI;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/rendezvous")
@@ -28,7 +28,9 @@ public class RendezvousController {
         RendezvousDto saved = service.creer(request, idempotencyKey);
 
         return ResponseEntity
-                .created(URI.create("/api/rendezvous/" + saved.id()))
+                .accepted()
+                .location(ServletUriComponentsBuilder.fromCurrentRequest()
+                        .path("/{id}").buildAndExpand(saved.id()).toUri())
                 .body(saved);
     }
 

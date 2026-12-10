@@ -18,6 +18,9 @@
 
     <dependencies>
 
+        <dependency><groupId>com.medrdv</groupId><artifactId>contrat-event</artifactId><version>${project.version}</version></dependency>
+
+
         <!-- API REST -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
