@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-15",
+  "totaux": {
+    "tests": 16,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "suites": [
+    {
+      "nom": "com.medrdv.notifications.NotificationInboxTests",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicepatients.ServicePatientsApplicationTests",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicepraticiens.ReservationSagaTests",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicepraticiens.ServicePraticiensApplicationTests",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicerendezvous.OutboxInboxTests",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicerendezvous.RendezvousSagaTests",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "nom": "com.medrdv.servicerendezvous.ServiceRendezvousApplicationTests",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ]
+}

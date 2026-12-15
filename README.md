@@ -3,15 +3,15 @@
 # Med-RDV — Rendez-vous médicaux en microservices
 
 Backend pédagogique de gestion des patients, des praticiens et des rendez-vous.
-La version **v8.0** met en œuvre une architecture événementielle (EDA) avec une
+La version **v8.1** met en œuvre une architecture événementielle (EDA) avec une
 **saga chorégraphiée** : la demande est enregistrée immédiatement, puis validée et
 confirmée par les événements Kafka.
 
 **Java 17 · Spring Boot 3.5.6 · Spring Cloud 2025.0.0 · Kafka · OpenFeign · Resilience4j · H2 · Mailpit**
 
-[Guide du jalon 8](docs/jalon8.md) · [Collection Postman V8](postman/jalon8.postman_collection.json) · [Versions et jalons](#versions-et-jalons)
+[Guide V8.1](docs/jalon81.md) · [Collection Postman V8](postman/jalon8.postman_collection.json) · [Versions et jalons](#versions-et-jalons)
 
-## Fonctionnement actuel — v8.0
+## Fonctionnement actuel — v8.1
 
 - Gestion des patients et des praticiens dans des services distincts.
 - Création d'un rendez-vous avec **HTTP 202 Accepted** et un en-tête `Location` vers sa consultation.
@@ -26,6 +26,15 @@ confirmée par les événements Kafka.
 Un `202` signifie **demande enregistrée**. Lire ensuite le rendez-vous avec `GET`
 pour connaître son état final. La création ne fait plus d'appel Feign ; les
 lectures enrichies restent synchrones.
+
+## Fiabilisation V8.1
+
+Chaque fait sortant est enregistre dans `outbox_event` dans la transaction metier,
+puis envoye apres commit. Un relais reprend les lignes non acquittees apres une
+panne. Les quatre consommateurs dedoublonnent avec `processed_event`, dans la
+transaction de leur effet. Toutes ces tables utilisent les bases H2 fichiers.
+
+[Guide V8.1](docs/jalon81.md) · [Preuves Java](docs/preuves-v81/tests-java.json) · [Preuves integration](docs/preuves-v81/integration.json)
 
 ## Architecture
 
@@ -113,7 +122,7 @@ jalon 5 et n'est pas nécessaire à la version 8.
 ```powershell
 git clone https://github.com/zakariaeshabi/Med-RDV.git
 cd Med-RDV
-git switch --detach v8.0
+git switch --detach v8.1
 mvn clean verify
 ```
 
@@ -275,57 +284,30 @@ confirmé. Le [guide V8](docs/jalon8.md) détaille la procédure.
 
 ## Tests et résultats de validation
 
-Les contrôles exécutés le **10 décembre 2026** ont donné :
-
-- **9 tests Java réussis**, aucun échec, aucune erreur, aucun test ignoré.
-- **9 scénarios d'intégration réussis** avec Kafka et Mailpit réels.
-- Build Maven réussi pour le contrat partagé et les sept applications.
-
-| Scénario vérifié | Résultat observé |
-|---|---|
-| Nominal | `202`, puis `CONFIRMEE`, une réservation et un e-mail |
-| Créneau / praticien refusé | `ANNULEE`, aucune réservation et aucun e-mail |
-| Patient refusé | `ANNULEE`, aucune réservation et aucun e-mail |
-| Créneau déjà occupé | Seconde demande annulée |
-| T1 — Rejeu après redémarrage | Même réservation, pas de second e-mail |
-| Compensation rejouée | `LIBEREE`, puis nouvelle réservation possible sur le même créneau |
-| Refus du patient | Aucun fait `produit.*` pour cette demande |
-| T3 — Arrêt / reprise de notification | Confirmation acquise, e-mail livré au redémarrage |
-| T4 — Arrêt de Kafka | `202`, log d'erreur, événement perdu et demande en attente |
-
-Les tests Java couvrent notamment les demandes concurrentes, les faits reçus dans
-le désordre, le rejeu, la compensation et la création sans Feign.
-
-Preuves enregistrées : [résultats Java](docs/preuves-v8/tests-java.json) et
-[résultats d'intégration](docs/preuves-v8/validation-integration.json).
-
-Pour rejouer la validation sur une pile démarrée :
+Validation du **15 décembre 2026** : **16 tests Java réussis**, sans échec ni erreur.
+Les essais réels Kafka/Mailpit couvrent le nominal, les refus, la reprise du
+broker avec outbox 0 puis 1 observée en SQL, et le rejeu de confirmation après
+redémarrage avec un seul e-mail et une seule marque inbox.
 
 ```powershell
-# Parcours, refus, rejeu et compensation
-py .\scripts\validate-v8.py
-
-# Inclut les arrêts / reprises des services et de Kafka
-py .\scripts\validate-v8.py --faults
+mvn verify
+py .\scripts\validate-v81.py
 ```
 
-Le second parcours arrête temporairement des composants de la pile de test et
-remet Kafka en marche après le test de panne. Les résultats sont écrits par défaut
-dans `logs/v8/validation.json`. Le workflow GitHub **Repository hygiene** conserve
-son contrôle Gitleaks ; il est distinct des tests métier exécutés localement.
+Les résultats figurent dans [docs/preuves-v81/](docs/preuves-v81/). Le script
+arrête temporairement Kafka et certains services suivis par le lanceur, puis les
+redémarre. Le test de perte V8.0 est remplacé par une reprise réussie en V8.1.
+Les anciens résultats du 10 décembre restent dans [docs/preuves-v8/](docs/preuves-v8/).
 
-## Limites du jalon
+## Limites et garanties
 
-- **Pas d'outbox** : l'événement est envoyé après le commit. Une panne entre ces
-  deux opérations peut perdre l'événement ; c'est le comportement illustré par T4.
-  Redémarrer Kafka ne recrée pas cet événement.
-- Les consommateurs font **3 tentatives au total**, espacées d'une seconde, puis
-  journalisent l'échec avec topic, partition, offset et identifiant d'événement
-  avant de passer au message suivant. Aucune DLQ n'est prévue ici.
-- L'envoi SMTP reste au moins une fois : rejouer explicitement une confirmation
-  terminale peut renvoyer un e-mail.
-- H2 en fichiers conserve l'état après redémarrage local ; ce montage pédagogique
-  n'est pas une configuration de production.
+La livraison est **at-least-once** ; chaque consommateur rend son traitement
+idempotent par une marque persistée dans la même transaction que l'effet.
+L'outbox et le relais conservent les événements pendant une panne. SMTP reste
+externe à JPA : une acceptation SMTP suivie d'un échec de commit peut encore
+produire un doublon. Trois tentatives de consommation sont conservées avant
+le log ERROR final. H2 fichier et le broker unique constituent le montage
+pédagogique ; aucune politique automatique de purge des journaux n'est ajoutée.
 
 ## Versions et jalons
 
@@ -339,6 +321,8 @@ son contrôle Gitleaks ; il est distinct des tests métier exécutés localement
 | v6.0 | Résilience, erreurs et idempotence | [Guide V6](docs/jalon6.md) · [Tag v6.0](https://github.com/zakariaeshabi/Med-RDV/tree/v6.0) |
 | v7.0 | Migration des notifications vers Kafka | [Tag v7.0](https://github.com/zakariaeshabi/Med-RDV/tree/v7.0) |
 | **v8.0** | **EDA, saga chorégraphiée et compensation idempotente** | [Guide V8](docs/jalon8.md) · [Tag v8.0](https://github.com/zakariaeshabi/Med-RDV/tree/v8.0) |
+
+| **v8.1** | **Outbox transactionnelle, relais et inbox persistante** | [Guide V8.1](docs/jalon81.md) · [Tag v8.1](https://github.com/zakariaeshabi/Med-RDV/tree/v8.1) |
 
 Les cinq étapes d'implémentation V8 sont conservées dans des commits distincts :
 contrat partagé, topics, notification terminale, chorégraphie puis compensation.
