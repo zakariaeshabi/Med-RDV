@@ -1,21 +1,13 @@
 package com.medrdv.rendezvous.service;
 
 import com.medrdv.rendezvous.dto.CreateRendezvousRequest;
-import com.medrdv.rendezvous.dto.RendezvousDetailDto;
 import com.medrdv.rendezvous.dto.RendezvousDto;
 import com.medrdv.rendezvous.entity.Rendezvous;
-import com.medrdv.rendezvous.feign.PatientDto;
-import com.medrdv.rendezvous.feign.PraticienDto;
-import com.medrdv.rendezvous.feign.ResilientRequests;
 import com.medrdv.rendezvous.messaging.SagaPublisher;
 import com.medrdv.rendezvous.messaging.RendezvousMapper;
 import com.medrdv.contratevent.commun.Topics;
 import com.medrdv.contratevent.rendezvous.RendezvousCreeEvent;
 import com.medrdv.rendezvous.repository.RendezvousRepository;
-import io.github.resilience4j.ratelimiter.RequestNotPermitted;
-import io.github.resilience4j.ratelimiter.annotation.RateLimiter;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,24 +18,21 @@ import java.time.LocalDateTime;
 @Service
 public class RendezvousService {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(RendezvousService.class);
 
     private final RendezvousRepository repository;
-    private final ResilientRequests resilientRequests;
+    private final com.medrdv.rendezvous.query.RendezvousProjection projection;
     private final SagaPublisher publisher;
     private final RendezvousMapper mapper;
-    private final com.medrdv.rendezvous.query.RendezvousProjection projection;
 
     public RendezvousService(
             RendezvousRepository repository,
-            ResilientRequests resilientRequests,
-            SagaPublisher publisher, RendezvousMapper mapper, com.medrdv.rendezvous.query.RendezvousProjection projection) {
+            com.medrdv.rendezvous.query.RendezvousProjection projection,
+            SagaPublisher publisher, RendezvousMapper mapper) {
 
         this.repository = repository;
-        this.resilientRequests = resilientRequests;
+        this.projection = projection;
         this.publisher = publisher;
-        this.mapper = mapper;this.projection=projection;
+        this.mapper = mapper;
     }
 
     @Transactional
@@ -71,70 +60,11 @@ public class RendezvousService {
                 request.patientId(), request.praticienId(), date, idempotencyKey));
         var snapshot=mapper.toPayload(saved);
         projection.naissance(snapshot);
-        publisher.apresCommit(Topics.CREE,RendezvousCreeEvent.creer(idempotencyKey,snapshot));
+        publisher.apresCommit(Topics.CREE, RendezvousCreeEvent.creer(idempotencyKey,snapshot));
         return toDto(saved);
     }
 
-    @Transactional(readOnly = true)
-    public RendezvousDto obtenir(Long id) {
-        return toDto(charger(id));
-    }
-
-    @RateLimiter(
-            name = "consultation",
-            fallbackMethod = "consultationLimitee"
-    )
-    @Transactional(readOnly = true)
-    public RendezvousDetailDto obtenirDetail(Long id) {
-        Rendezvous rendezvous = charger(id);
-
-        PatientDto patient =
-                resilientRequests.patientLecture(
-                        rendezvous.getPatientId()
-                );
-
-        PraticienDto praticien =
-                resilientRequests.praticienLecture(
-                        rendezvous.getPraticienId()
-                );
-
-        return new RendezvousDetailDto(
-                toDto(rendezvous),
-                patient,
-                praticien
-        );
-    }
-
-    private Rendezvous charger(Long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Rendez-vous introuvable"
-                ));
-    }
-
-    private RendezvousDto toDto(Rendezvous rendezvous) {
-        return new RendezvousDto(
-                rendezvous.getId(),
-                rendezvous.getPatientId(),
-                rendezvous.getPraticienId(),
-                rendezvous.getDateHeure(),
-                rendezvous.getStatut().name()
-        );
-    }
-
-    public RendezvousDetailDto consultationLimitee(
-            Long id,
-            RequestNotPermitted cause) {
-
-        log.warn(
-                "Quota consultation atteint : donnees locales seules"
-        );
-
-        return new RendezvousDetailDto(
-                toDto(charger(id)),
-                null,
-                null
-        );
+    private RendezvousDto toDto(Rendezvous r) {
+        return new RendezvousDto(r.getId(),r.getPatientId(),r.getPraticienId(),r.getDateHeure(),r.getStatut().name());
     }
 }
