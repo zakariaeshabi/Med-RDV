@@ -33,16 +33,17 @@ public class RendezvousService {
     private final ResilientRequests resilientRequests;
     private final SagaPublisher publisher;
     private final RendezvousMapper mapper;
+    private final com.medrdv.rendezvous.query.RendezvousProjection projection;
 
     public RendezvousService(
             RendezvousRepository repository,
             ResilientRequests resilientRequests,
-            SagaPublisher publisher, RendezvousMapper mapper) {
+            SagaPublisher publisher, RendezvousMapper mapper, com.medrdv.rendezvous.query.RendezvousProjection projection) {
 
         this.repository = repository;
         this.resilientRequests = resilientRequests;
         this.publisher = publisher;
-        this.mapper = mapper;
+        this.mapper = mapper;this.projection=projection;
     }
 
     @Transactional
@@ -68,7 +69,9 @@ public class RendezvousService {
         }
         Rendezvous saved = repository.saveAndFlush(new Rendezvous(
                 request.patientId(), request.praticienId(), date, idempotencyKey));
-        publisher.apresCommit(Topics.CREE, RendezvousCreeEvent.creer(idempotencyKey, mapper.toPayload(saved)));
+        var snapshot=mapper.toPayload(saved);
+        projection.naissance(snapshot);
+        publisher.apresCommit(Topics.CREE,RendezvousCreeEvent.creer(idempotencyKey,snapshot));
         return toDto(saved);
     }
 
