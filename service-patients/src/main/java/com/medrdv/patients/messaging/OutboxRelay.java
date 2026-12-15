@@ -23,6 +23,7 @@ public class OutboxRelay {
             @Value("${app.outbox.enabled:true}") boolean enabled) {
         this.repository=repository;this.kafka=kafka;this.acknowledgement=acknowledgement;this.minAge=minAge;this.enabled=enabled;
     }
+    @Scheduled(fixedDelayString="${app.outbox.relay-delay-ms:10000}")
     public void reprendre() {
         if (!enabled) { return; }
         for (var e:repository.findTop100ByStatutAndCreeLeBeforeOrderById(0,Instant.now().minusMillis(minAge))) { envoyer(e); }
@@ -39,3 +40,6 @@ public class OutboxRelay {
         } catch (RuntimeException ex) { log.warn("[Outbox] Envoi differe id={} eventId={} topic={}",id,e.getEventId(),e.getTopic(),ex); }
     }
 }
+@Configuration
+@EnableScheduling
+class OutboxScheduling {}
