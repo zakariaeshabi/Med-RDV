@@ -1,43 +1,30 @@
 package com.medrdv.servicepraticiens.messaging;
 
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.medrdv.contratevent.commun.EvenementRendezvous;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.kafka.core.KafkaTemplate;
+import com.medrdv.servicepraticiens.entity.messaging.OutboxEvent;
+import com.medrdv.servicepraticiens.repository.messaging.OutboxEventRepository;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-
+import org.springframework.transaction.support.*;
 @Component
 public class SagaPublisher {
-    private static final Logger log = LoggerFactory.getLogger(SagaPublisher.class);
-    private final KafkaTemplate<String, Object> kafka;
-    public SagaPublisher(KafkaTemplate<String, Object> kafka) { this.kafka = kafka; }
-    public void apresCommit(String topic, EvenementRendezvous event) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("Publication apresCommit hors transaction");
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() { envoyer(topic, event); }
-        });
+    private final OutboxEventRepository repository;
+    private final ObjectMapper mapper;
+    private final OutboxRelay relay;
+    public SagaPublisher(OutboxEventRepository repository,ObjectMapper mapper,OutboxRelay relay) {
+        this.repository=repository;this.mapper=mapper;this.relay=relay;
     }
-    public void envoyer(String topic, EvenementRendezvous event) {
-        try {
-            kafka.send(topic, event.rendezvous().id().toString(), event).whenComplete((result, failure) -> {
-                if (failure != null) {
-                    log.error("[Saga] Publication perdue topic={} eventId={} correlationId={}",
-                            topic, event.eventId(), event.correlationId(), failure);
-                } else {
-                    log.info("[Saga] Fait publie topic={} partition={} offset={} eventId={} causationId={}",
-                            topic, result.getRecordMetadata().partition(), result.getRecordMetadata().offset(),
-                            event.eventId(), event.causationId());
-                }
-            });
-        } catch (RuntimeException failure) {
-            // Fenetre commit/envoi volontaire du TP : le POST reste accepte, sans outbox.
-            log.error("[Saga] Publication perdue topic={} eventId={} correlationId={}",
-                    topic, event.eventId(), event.correlationId(), failure);
-        }
+    /** Ecriture atomique en outbox, puis tentative immediate apres commit. */
+    public void apresCommit(String topic,EvenementRendezvous event) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) { throw new IllegalStateException("Outbox hors transaction metier"); }
+        final String payload;
+        try { payload=mapper.writeValueAsString(event); }
+        catch (JsonProcessingException ex) { throw new IllegalArgumentException("Evenement non serialisable",ex); }
+        var row=repository.saveAndFlush(new OutboxEvent(event.eventId(),event.rendezvous().id().toString(),topic,payload));
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { relay.envoyer(row); }
+        });
     }
 }

@@ -1,0 +1,52 @@
+{
+  "execution": "v8-fa62c05342",
+  "tests": [
+    {
+      "test": "V81 nominal",
+      "resultat": "OK",
+      "details": {
+        "id": 13,
+        "http": 202,
+        "reservation": 68,
+        "email": 1
+      }
+    },
+    {
+      "test": "V81 refus",
+      "resultat": "OK",
+      "details": {
+        "patient": 14,
+        "praticien": 15,
+        "emails": 0
+      }
+    },
+    {
+      "test": "V81 inbox persistante",
+      "resultat": "OK",
+      "details": {
+        "eventId": "82a5d8f8-1486-47bc-ad68-27ccea881fd9",
+        "processed_event": 1,
+        "emailsApresRejeuEtReprise": 1
+      }
+    },
+    {
+      "test": "V81 outbox en attente sur disque",
+      "resultat": "OK",
+      "details": {
+        "id": 16,
+        "http": 202,
+        "statutOutbox": 0
+      }
+    },
+    {
+      "test": "V81 reprise complete",
+      "resultat": "OK",
+      "details": {
+        "id": 16,
+        "statut": "CONFIRMEE",
+        "statutOutbox": 1,
+        "email": 1
+      }
+    }
+  ]
+}

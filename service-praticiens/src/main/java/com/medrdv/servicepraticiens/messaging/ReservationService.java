@@ -12,17 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ReservationService {
+    private final Inbox inbox;
     private final PraticienRepository praticiens;
     private final ReservationRepository reservations;
     private final AnnulationRepository annulations;
     private final SagaPublisher publisher;
-    public ReservationService(PraticienRepository praticiens,ReservationRepository reservations,
+    public ReservationService(Inbox inbox,PraticienRepository praticiens,ReservationRepository reservations,
                               AnnulationRepository annulations,SagaPublisher publisher) {
-        this.praticiens=praticiens;this.reservations=reservations;this.annulations=annulations;this.publisher=publisher;
+        this.inbox=inbox;this.praticiens=praticiens;this.reservations=reservations;this.annulations=annulations;this.publisher=publisher;
     }
     @Transactional
     public void reserver(PatientValideEvent e) {
         e.verifier();
+        if (!inbox.marquerTraite(e.eventId())) { return; }
         var r=e.rendezvous();
         // Un seul verrou de praticien serialise acquisition et compensation du creneau.
         var praticien=praticiens.verrouiller(r.praticienId());
@@ -47,6 +49,7 @@ public class ReservationService {
     @Transactional
     public void liberer(RendezvousAnnuleEvent e) {
         e.verifier();
+        if (!inbox.marquerTraite(e.eventId())) { return; }
         var r=e.rendezvous();
         praticiens.verrouiller(r.praticienId());
         var reservation=reservations.findByRendezvousId(r.id());
