@@ -7,7 +7,6 @@ import com.medrdv.contratevent.rendezvous.*;
 import com.medrdv.rendezvous.RendezvousApplication;
 import com.medrdv.rendezvous.dto.CreateRendezvousRequest;
 import com.medrdv.rendezvous.entity.*;
-import com.medrdv.rendezvous.feign.ResilientRequests;
 import com.medrdv.rendezvous.messaging.*;
 import com.medrdv.rendezvous.repository.RendezvousRepository;
 import com.medrdv.rendezvous.service.RendezvousService;
@@ -27,7 +26,6 @@ class RendezvousSagaTests {
     @Autowired RendezvousService service;
     @Autowired RendezvousMapper mapper;
     @MockitoBean SagaPublisher publisher;
-    @MockitoBean ResilientRequests feign;
     @BeforeEach void nettoyer() { repository.deleteAll(); }
     @Test void creationSansFeignEtRejeuHttpSansSecondePublication() {
         var request=new CreateRendezvousRequest(1L,2L,LocalDateTime.of(2099,1,10,10,0));
@@ -35,7 +33,6 @@ class RendezvousSagaTests {
         var deux=service.creer(request,"creation-1");
         assertThat(un.id()).isEqualTo(deux.id());
         assertThat(un.statut()).isEqualTo("EN_ATTENTE_CLIENT");
-        verifyNoInteractions(feign);
         verify(publisher,times(1)).apresCommit(eq(Topics.CREE),any());
     }
     @Test void reservationAvantValidationPuisRejeuxNeRegressentPasLeStatut() {

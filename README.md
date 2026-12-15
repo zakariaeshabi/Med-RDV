@@ -3,15 +3,15 @@
 # Med-RDV — Rendez-vous médicaux en microservices
 
 Backend pédagogique de gestion des patients, des praticiens et des rendez-vous.
-La version **v8.1** met en œuvre une architecture événementielle (EDA) avec une
+La version **v8.2** met en œuvre une architecture événementielle (EDA) avec une
 **saga chorégraphiée** : la demande est enregistrée immédiatement, puis validée et
 confirmée par les événements Kafka.
 
-**Java 17 · Spring Boot 3.5.6 · Spring Cloud 2025.0.0 · Kafka · OpenFeign · Resilience4j · H2 · Mailpit**
+**Java 17 · Spring Boot 3.5.6 · Spring Cloud 2025.0.0 · Kafka · H2 · Mailpit**
 
-[Guide V8.1](docs/jalon81.md) · [Collection Postman V8](postman/jalon8.postman_collection.json) · [Versions et jalons](#versions-et-jalons)
+[Guide V8.2](docs/jalon82.md) · [Collection Postman V8.2](postman/jalon82.postman_collection.json) · [Versions et jalons](#versions-et-jalons)
 
-## Fonctionnement actuel — v8.1
+## Fonctionnement actuel — v8.2
 
 - Gestion des patients et des praticiens dans des services distincts.
 - Création d'un rendez-vous avec **HTTP 202 Accepted** et un en-tête `Location` vers sa consultation.
@@ -20,12 +20,23 @@ confirmée par les événements Kafka.
 - Envoi d'un e-mail via Mailpit uniquement après le fait de confirmation.
 - Compensation idempotente : une annulation libère une réservation acquise et rend le créneau disponible.
 - Idempotence, contraintes SQL et gestion des demandes concurrentes.
-- Consultation enrichie par OpenFeign avec timeouts, retry, circuit breaker, bulkhead et rate limiter.
+- Trois lectures locales CQRS : liste, ressource et detail enrichi, sans appel aux autres services.
 - Configuration centralisée, découverte Eureka et routage par la Gateway.
 
 Un `202` signifie **demande enregistrée**. Lire ensuite le rendez-vous avec `GET`
 pour connaître son état final. La création ne fait plus d'appel Feign ; les
 lectures enrichies restent synchrones.
+
+## Lecture autonome V8.2 — CQRS
+
+Le service rendez-vous possede deux tables de lecture : `rendezvous_vue` et
+`praticien_rendezvous_vue`. Leur naissance est atomique avec le POST ; une
+projection Kafka dans un groupe dedie les enrichit ensuite. Les noms/e-mail du
+patient et la specialite du praticien sont publies par leurs proprietaires.
+Les trois GET restent disponibles avec les services patients et praticiens
+arretes. Feign et le chemin de resilience du detail sont retires.
+
+[Guide CQRS](docs/jalon82.md) · [Preuves Java](docs/preuves-v82/tests-java.json) · [Preuves integration](docs/preuves-v82/integration.json)
 
 ## Fiabilisation V8.1
 
@@ -44,7 +55,8 @@ flowchart LR
     G --> PA[Patients : 8082]
     G --> PR[Praticiens : 8081]
     G --> R[Rendez-vous : 8083]
-    R --> RD[(Base rendez-vous)]
+    R --> RD[(Modele ecriture rendez-vous)]
+    R --> RV[(Vues locales CQRS)]
     PA --> PD[(Base patients)]
     PR --> PRD[(Base praticiens et réservations)]
     R -->|Faits métier| K[Kafka : 9092]
@@ -55,8 +67,6 @@ flowchart LR
     K --> R
     K -->|Rendez-vous confirmé| N[Notifications : 8084]
     N -->|SMTP : 1025| M[Mailpit : 8025]
-    R -.->|GET enrichi / OpenFeign| PA
-    R -.->|GET enrichi / OpenFeign| PR
     E[Eureka : 8761] -.-> G
     E -.-> PA
     E -.-> PR
@@ -122,7 +132,7 @@ jalon 5 et n'est pas nécessaire à la version 8.
 ```powershell
 git clone https://github.com/zakariaeshabi/Med-RDV.git
 cd Med-RDV
-git switch --detach v8.1
+git switch --detach v8.2
 mvn clean verify
 ```
 
@@ -192,7 +202,7 @@ Kafka existant. Le code, les contrats et le parcours livré sont ceux du jalon 8
 
 ## Essayer l'API avec Postman
 
-Importer **[postman/jalon8.postman_collection.json](postman/jalon8.postman_collection.json)**.
+Importer **[postman/jalon82.postman_collection.json](postman/jalon82.postman_collection.json)**.
 La collection permet de créer un patient actif et un praticien actif, puis
 renseigne leurs identifiants pour demander le rendez-vous.
 
@@ -284,30 +294,34 @@ confirmé. Le [guide V8](docs/jalon8.md) détaille la procédure.
 
 ## Tests et résultats de validation
 
-Validation du **15 décembre 2026** : **16 tests Java réussis**, sans échec ni erreur.
-Les essais réels Kafka/Mailpit couvrent le nominal, les refus, la reprise du
-broker avec outbox 0 puis 1 observée en SQL, et le rejeu de confirmation après
-redémarrage avec un seul e-mail et une seule marque inbox.
+Validation du **15 décembre 2026** : **23 tests Java réussis**, sans échec, erreur
+ou test ignoré. Les contrôles réels de V8.1 ont prouvé la reprise Outbox et
+l'inbox persistante. Ceux de V8.2 vérifient la lecture enrichie, les refus avec
+motif, la garde d'ordre, l'autonomie avec les voisins arrêtés et la reconstruction
+des vues par réinitialisation du seul groupe de projection.
 
 ```powershell
 mvn verify
 py .\scripts\validate-v81.py
+py .\scripts\validate-v82.py
 ```
 
-Les résultats figurent dans [docs/preuves-v81/](docs/preuves-v81/). Le script
-arrête temporairement Kafka et certains services suivis par le lanceur, puis les
-redémarre. Le test de perte V8.0 est remplacé par une reprise réussie en V8.1.
-Les anciens résultats du 10 décembre restent dans [docs/preuves-v8/](docs/preuves-v8/).
+Preuves : [V8.1](docs/preuves-v81/) et [V8.2](docs/preuves-v82/). Ces scripts
+arrêtent temporairement des composants du lanceur ; le test de reconstruction
+efface uniquement les tables de lecture, puis rejoue les événements conservés.
+Le workflow GitHub Repository hygiene reste distinct des tests métier.
 
 ## Limites et garanties
 
-La livraison est **at-least-once** ; chaque consommateur rend son traitement
-idempotent par une marque persistée dans la même transaction que l'effet.
-L'outbox et le relais conservent les événements pendant une panne. SMTP reste
-externe à JPA : une acceptation SMTP suivie d'un échec de commit peut encore
-produire un doublon. Trois tentatives de consommation sont conservées avant
-le log ERROR final. H2 fichier et le broker unique constituent le montage
-pédagogique ; aucune politique automatique de purge des journaux n'est ajoutée.
+La livraison est **at-least-once** ; les consommateurs métier dédoublonnent leurs
+effets par une inbox transactionnelle. SMTP reste externe à JPA : une acceptation
+SMTP suivie d'un échec de commit peut encore produire un doublon.
+
+Les vues sont cohérentes à terme et conservent les noms au moment des faits.
+Un fait moins avancé ne les fait pas reculer. La reconstruction dépend de la
+rétention Kafka et ne restitue que les données effectivement publiées. Une demande
+encore en attente initiale, sans fait suivant sa naissance par le POST, ne peut
+pas être reconstruite après suppression de sa vue. Les deux modèles partagent H2.
 
 ## Versions et jalons
 
@@ -321,8 +335,8 @@ pédagogique ; aucune politique automatique de purge des journaux n'est ajoutée
 | v6.0 | Résilience, erreurs et idempotence | [Guide V6](docs/jalon6.md) · [Tag v6.0](https://github.com/zakariaeshabi/Med-RDV/tree/v6.0) |
 | v7.0 | Migration des notifications vers Kafka | [Tag v7.0](https://github.com/zakariaeshabi/Med-RDV/tree/v7.0) |
 | **v8.0** | **EDA, saga chorégraphiée et compensation idempotente** | [Guide V8](docs/jalon8.md) · [Tag v8.0](https://github.com/zakariaeshabi/Med-RDV/tree/v8.0) |
-
 | **v8.1** | **Outbox transactionnelle, relais et inbox persistante** | [Guide V8.1](docs/jalon81.md) · [Tag v8.1](https://github.com/zakariaeshabi/Med-RDV/tree/v8.1) |
+| **v8.2** | **CQRS, lectures autonomes et reconstruction événementielle** | [Guide V8.2](docs/jalon82.md) · [Tag v8.2](https://github.com/zakariaeshabi/Med-RDV/tree/v8.2) |
 
 Les cinq étapes d'implémentation V8 sont conservées dans des commits distincts :
 contrat partagé, topics, notification terminale, chorégraphie puis compensation.
@@ -338,7 +352,7 @@ config-server/            Serveur de configuration
 config-repo/              Propriétés partagées et par service
 service-patients/         Patients et validation événementielle
 service-praticiens/       Praticiens, réservations et compensation
-service-rendezvous/       Rendez-vous, transitions SQL et lectures Feign
+service-rendezvous/       Ecriture, transitions SQL et vues de lecture CQRS
 service-notifications/    Consommation de la confirmation et SMTP
 scripts/                  Création des topics, lancement, arrêt et validation
 .run/                     Configurations de lancement IntelliJ

@@ -1,0 +1,60 @@
+{
+  "execution": "v8-b50a3b3d25",
+  "tests": [
+    {
+      "test": "V82 nominal et detail enrichi",
+      "resultat": "OK",
+      "details": {
+        "id": 45,
+        "patient": "Validation V8",
+        "specialite": "Generaliste",
+        "statut": "CONFIRMEE"
+      }
+    },
+    {
+      "test": "V82 refus patient projete",
+      "resultat": "OK",
+      "details": {
+        "id": 46,
+        "motif": "Patient inactif"
+      }
+    },
+    {
+      "test": "V82 refus praticien projete",
+      "resultat": "OK",
+      "details": {
+        "id": 47,
+        "motif": "Praticien inactif"
+      }
+    },
+    {
+      "test": "V82 ordre avec nouvel eventId",
+      "resultat": "OK",
+      "details": {
+        "id": 45,
+        "statut": "CONFIRMEE"
+      }
+    },
+    {
+      "test": "V82 trois lectures sans voisins",
+      "resultat": "OK",
+      "details": {
+        "id": 45,
+        "http": 200,
+        "patientComplet": true,
+        "praticienComplet": true
+      }
+    },
+    {
+      "test": "V82 reconstruction Kafka de la vue",
+      "resultat": "OK",
+      "details": {
+        "id": 45,
+        "detailReconstruit": true,
+        "groupe": "service-rendezvous-projection",
+        "lignesMetierAvant": 19,
+        "marquesInboxAvant": 17
+      }
+    }
+  ]
+}

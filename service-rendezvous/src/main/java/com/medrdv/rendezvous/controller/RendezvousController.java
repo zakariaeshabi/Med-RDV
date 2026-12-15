@@ -15,9 +15,10 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class RendezvousController {
 
     private final RendezvousService service;
+    private final com.medrdv.rendezvous.query.RendezvousQueryService queries;
 
-    public RendezvousController(RendezvousService service) {
-        this.service = service;
+    public RendezvousController(RendezvousService service,com.medrdv.rendezvous.query.RendezvousQueryService queries) {
+        this.service = service;this.queries=queries;
     }
 
     @PostMapping
@@ -34,14 +35,17 @@ public class RendezvousController {
                 .body(saved);
     }
 
+    @GetMapping
+    public java.util.List<RendezvousDto> lister() { return queries.lister(); }
+
     @GetMapping("/{id}")
     public RendezvousDto obtenir(@PathVariable("id") Long id) {
-        return service.obtenir(id);
+        return queries.obtenir(id);
     }
 
     @GetMapping("/{id}/detail")
     public RendezvousDetailDto obtenirDetail(
             @PathVariable("id") Long id) {
-        return service.obtenirDetail(id);
+        return queries.obtenirDetail(id);
     }
 }

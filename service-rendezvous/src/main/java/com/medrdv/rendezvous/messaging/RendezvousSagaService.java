@@ -53,7 +53,8 @@ public class RendezvousSagaService {
         publisher.apresCommit(Topics.ANNULE,RendezvousAnnuleEvent.depuis(e,snapshot(e),motif));
     }
     private RendezvousPayload snapshot(EvenementRendezvous e) {
-        return mapper.toPayload(repository.findById(e.rendezvous().id()).orElseThrow());
+        return mapper.toPayload(repository.findById(e.rendezvous().id()).orElseThrow())
+                .avecPatient(e.rendezvous().patient()).avecPraticien(e.rendezvous().praticien());
     }
     private boolean transition(EvenementRendezvous e,List<StatutRendezvous> sources,StatutRendezvous cible,String motif) {
         e.verifier();
