@@ -30,6 +30,7 @@ public class RendezvousProjection {
         var r=e.rendezvous();
         var vue=vues.verrouiller(r.id()).orElseGet(()->new RendezvousVue(r));
         // Le topic donne l'etat cible ; le rang protege aussi les nouveaux eventId tardifs.
+        if(RendezvousVue.rang(cible)<RendezvousVue.rang(vue.getStatut())) { return; }
         String motif=e instanceof PatientRefuseEvent f?f.motif():e instanceof CreneauRefuseEvent f?f.motif():e instanceof RendezvousAnnuleEvent f?f.motif():null;
         vue.appliquer(r,cible,motif);vues.save(vue);
         var praticien=praticiens.findById(r.id()).orElseGet(()->new PraticienRendezvousVue(r.id(),r.praticienId()));
