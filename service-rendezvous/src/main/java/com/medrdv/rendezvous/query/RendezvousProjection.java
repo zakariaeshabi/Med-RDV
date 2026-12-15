@@ -33,6 +33,6 @@ public class RendezvousProjection {
         String motif=e instanceof PatientRefuseEvent f?f.motif():e instanceof CreneauRefuseEvent f?f.motif():e instanceof RendezvousAnnuleEvent f?f.motif():null;
         vue.appliquer(r,cible,motif);vues.save(vue);
         var praticien=praticiens.findById(r.id()).orElseGet(()->new PraticienRendezvousVue(r.id(),r.praticienId()));
-        praticien.enrichir(null);praticiens.save(praticien);
+        praticien.enrichir(r.praticien());praticiens.save(praticien);
     }
 }

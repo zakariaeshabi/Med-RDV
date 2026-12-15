@@ -27,7 +27,9 @@ public class PatientSagaService {
             publisher.apresCommit(Topics.PATIENT_REFUSE,PatientRefuseEvent.depuis(e,e.rendezvous(),
                     patient.isEmpty()?"Patient introuvable":"Patient inactif"));
         } else {
-            var snapshot=e.rendezvous().avecEmailPatient(patient.get().getEmail());
+            var p=patient.get();
+            var snapshot=e.rendezvous().avecPatient(new com.medrdv.contratevent.commun.PatientSnapshot(
+                    p.getId(),p.getNom(),p.getPrenom(),p.getEmail(),p.isActif()));
             publisher.apresCommit(Topics.PATIENT_VALIDE,PatientValideEvent.depuis(e,snapshot));
         }
     }

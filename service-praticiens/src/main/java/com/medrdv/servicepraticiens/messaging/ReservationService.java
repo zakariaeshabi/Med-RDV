@@ -31,19 +31,20 @@ public class ReservationService {
         if (annulations.existsById(r.id())) { return; }
         var existante=reservations.findByRendezvousId(r.id());
         if (existante.isPresent()) { return; } // unicite persistante, meme apres redemarrage
+        var enriched=r.avecPraticien(praticien.map(p->new PraticienSnapshot(p.getId(),p.getNom(),p.getPrenom(),p.getSpecialite(),p.isActif())).orElse(null));
         String motif=null;
         if (praticien.isEmpty()) { motif="Praticien introuvable"; }
         else if (!praticien.get().isActif()) { motif="Praticien inactif"; }
         else if (reservations.existsByPraticienActifIdAndDateHeure(r.praticienId(),r.dateHeure())) { motif="Creneau indisponible"; }
         else if (reservations.existsByPatientActifIdAndDateHeure(r.patientId(),r.dateHeure())) { motif="Patient deja reserve sur ce creneau"; }
         if (motif!=null) {
-            publisher.apresCommit(Topics.CRENEAU_REFUSE,CreneauRefuseEvent.depuis(e,r,motif));
+            publisher.apresCommit(Topics.CRENEAU_REFUSE,CreneauRefuseEvent.depuis(e,enriched,motif));
             return;
         }
         var p=praticien.orElseThrow();
         var reservation=reservations.saveAndFlush(new Reservation(r.id(),r.praticienId(),r.patientId(),r.dateHeure(),
                 p.getPrenom()+" "+p.getNom(),e.correlationId()));
-        var snapshot=r.avecReservation(reservation.getId(),reservation.getNomPraticien());
+        var snapshot=enriched.avecReservation(reservation.getId(),reservation.getNomPraticien());
         publisher.apresCommit(Topics.CRENEAU_RESERVE,CreneauReserveEvent.depuis(e,snapshot));
     }
     @Transactional

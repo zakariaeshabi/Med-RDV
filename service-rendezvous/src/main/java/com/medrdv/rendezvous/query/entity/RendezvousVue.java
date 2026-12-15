@@ -29,6 +29,7 @@ public class RendezvousVue {
         statut=cible;motif=raison;
         if(r.emailPatient()!=null) { emailPatient=r.emailPatient(); }
         if(r.reservationId()!=null) { reservationId=r.reservationId(); }
+        if(r.patient()!=null) { nomPatient=r.patient().nom();prenomPatient=r.patient().prenom();emailPatient=r.patient().email();patientActif=r.patient().actif(); }
     }
     public Long getId() { return id; }
     public Long getPatientId() { return patientId; }
